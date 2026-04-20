@@ -141,6 +141,85 @@ function rejectedTemplate(ownerName: string, propertyTitle: string, reason: stri
   `);
 }
 
+function inquiryTemplate(
+  ownerName: string,
+  propertyTitle: string,
+  propertyUrl: string,
+  senderName: string,
+  senderEmail: string,
+  senderPhone: string,
+  message: string,
+  waUrl: string
+): string {
+  return layout(`
+    <!-- Status pill -->
+    <div style="display:inline-flex;align-items:center;gap:6px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:20px;padding:4px 12px;margin-bottom:20px;">
+      <span style="width:8px;height:8px;background:#3b82f6;border-radius:50%;display:inline-block;"></span>
+      <span style="color:#1d4ed8;font-size:12px;font-weight:600;">New Enquiry</span>
+    </div>
+
+    <h1 style="margin:0 0 8px;font-size:22px;font-weight:700;color:#0f172a;">
+      Someone is interested in your property
+    </h1>
+    <p style="margin:0 0 24px;color:#64748b;font-size:14px;line-height:1.6;">
+      Hi <strong>${ownerName}</strong>, you have received a new enquiry for your listing below.
+    </p>
+
+    <!-- Property -->
+    <div style="background:#EEF3FB;border-radius:10px;padding:14px 20px;margin-bottom:20px;">
+      <p style="margin:0 0 2px;font-size:11px;color:#4a6fa5;font-weight:600;text-transform:uppercase;letter-spacing:1px;">Property</p>
+      <p style="margin:0;font-size:15px;font-weight:700;color:#1B3F72;">${propertyTitle}</p>
+    </div>
+
+    <!-- Enquirer details -->
+    <div style="border:1px solid #e8edf5;border-radius:10px;overflow:hidden;margin-bottom:20px;">
+      <div style="background:#f8fafc;padding:10px 20px;border-bottom:1px solid #e8edf5;">
+        <p style="margin:0;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:1px;">Enquirer Details</p>
+      </div>
+      <div style="padding:16px 20px;">
+        <table cellpadding="0" cellspacing="0" width="100%">
+          <tr>
+            <td style="padding:4px 0;font-size:13px;color:#94a3b8;width:80px;">Name</td>
+            <td style="padding:4px 0;font-size:13px;font-weight:600;color:#1e293b;">${senderName}</td>
+          </tr>
+          <tr>
+            <td style="padding:4px 0;font-size:13px;color:#94a3b8;">Phone</td>
+            <td style="padding:4px 0;font-size:13px;font-weight:600;color:#1e293b;">${senderPhone}</td>
+          </tr>
+          <tr>
+            <td style="padding:4px 0;font-size:13px;color:#94a3b8;">Email</td>
+            <td style="padding:4px 0;font-size:13px;font-weight:600;color:#1e293b;">${senderEmail}</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- Message -->
+    <div style="background:#fff7ed;border-left:3px solid #C8922A;border-radius:0 8px 8px 0;padding:14px 16px;margin-bottom:24px;">
+      <p style="margin:0 0 6px;font-size:11px;font-weight:600;color:#C8922A;text-transform:uppercase;letter-spacing:1px;">Their Message</p>
+      <p style="margin:0;color:#475569;font-size:14px;line-height:1.7;">${message}</p>
+    </div>
+
+    <!-- CTA buttons -->
+    <table cellpadding="0" cellspacing="0">
+      <tr>
+        <td style="padding-right:10px;">
+          <a href="${waUrl}"
+             style="display:inline-block;background:#25D366;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">
+            💬 Reply on WhatsApp
+          </a>
+        </td>
+        <td>
+          <a href="${propertyUrl}"
+             style="display:inline-block;background:#1B3F72;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">
+            View Listing →
+          </a>
+        </td>
+      </tr>
+    </table>
+  `);
+}
+
 // ── Public send functions ─────────────────────────────────────────────────────
 
 export async function sendApprovalEmail(
@@ -178,5 +257,35 @@ export async function sendRejectionEmail(
     to:   ownerEmail,
     subject: `⚠️ Action required: "${propertyTitle}" needs updates`,
     html:    rejectedTemplate(ownerName, propertyTitle, reason, dashboardUrl),
+  });
+}
+
+export async function sendInquiryNotificationEmail(
+  ownerEmail: string,
+  ownerName: string,
+  propertyTitle: string,
+  propertySlug: string,
+  senderName: string,
+  senderEmail: string,
+  senderPhone: string,
+  message: string
+): Promise<void> {
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) return; // silently skip if not configured
+
+  const FRONTEND = process.env.FRONTEND_URL || 'http://localhost:3000';
+  const propertyUrl = `${FRONTEND}/properties/${propertySlug}`;
+  const waText  = encodeURIComponent(
+    `Hi, I received your enquiry for "${propertyTitle}" from ${senderName}. How can I help you?`
+  );
+  const waUrl = `https://wa.me/${senderPhone.replace(/\D/g, '')}?text=${waText}`;
+
+  const transporter = createTransporter();
+
+  await transporter.sendMail({
+    from:    `"Gaejraaj Properties" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,
+    to:      ownerEmail,
+    replyTo: senderEmail,
+    subject: `🏠 New enquiry for "${propertyTitle}" from ${senderName}`,
+    html:    inquiryTemplate(ownerName, propertyTitle, propertyUrl, senderName, senderEmail, senderPhone, message, waUrl),
   });
 }

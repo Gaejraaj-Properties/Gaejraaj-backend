@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Inquiry, { InquiryStatus } from '../models/Inquiry.model';
 import Property from '../models/Property.model';
 import { AppError } from '../middleware/error.middleware';
+import { sendInquiryNotificationEmail } from '../utils/email';
 
 /** Safely extract a single string param (handles Express v4/v5 typing). */
 const param = (req: Request, key: string): string => String((req.params as Record<string, unknown>)[key] ?? '');
@@ -60,6 +61,24 @@ export const createInquiry = async (
 
     if (propertyId) {
       await inquiry.populate('property', 'title slug location.city price');
+
+      // Fire-and-forget email notification to property owner
+      Property.findById(propertyId)
+        .populate<{ owner: { name: string; email: string } }>('owner', 'name email')
+        .then((prop) => {
+          if (!prop || typeof prop.owner !== 'object') return;
+          sendInquiryNotificationEmail(
+            prop.owner.email,
+            prop.owner.name,
+            prop.title,
+            prop.slug,
+            senderName!.trim(),
+            senderEmail!.toLowerCase().trim(),
+            senderPhone!.trim(),
+            message!.trim()
+          ).catch(() => {}); // never block the response
+        })
+        .catch(() => {});
     }
 
     res.status(201).json({
