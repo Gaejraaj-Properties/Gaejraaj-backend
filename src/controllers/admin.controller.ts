@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import Property from '../models/Property.model';
 import User from '../models/User.model';
 import Inquiry from '../models/Inquiry.model';
+import LandRecord from '../models/LandRecord.model';
 import { sendApprovalEmail, sendRejectionEmail } from '../utils/email';
 import { cloudinary } from '../config/cloudinary';
 
@@ -377,6 +378,71 @@ export const setPrimaryImage = async (req: Request, res: Response, next: NextFun
 
     await property.save();
     res.status(200).json({ status: 'success', data: { images: property.images } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ── Land Records ─────────────────────────────────────────────────────────────
+export const getLandRecords = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.min(50, parseInt(req.query.limit as string) || 15);
+    const skip = (page - 1) * limit;
+
+    const filter: Record<string, unknown> = {};
+    if (req.query.status) filter.verificationStatus = req.query.status;
+
+    const [records, total] = await Promise.all([
+      LandRecord.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate('property', 'title slug status location')
+        .populate('verifiedBy', 'name')
+        .lean(),
+      LandRecord.countDocuments(filter),
+    ]);
+
+    res.status(200).json({ status: 'success', data: { records, total, page, limit } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createLandRecord = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const record = await LandRecord.create({ ...req.body, property: req.body.propertyId });
+    await record.populate('property', 'title slug status location');
+    res.status(201).json({ status: 'success', data: { record } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateLandRecord = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const update: Record<string, unknown> = { ...req.body };
+    if (req.body.verificationStatus === 'verified') {
+      update.verifiedBy = req.user!._id;
+      update.verifiedAt = new Date();
+    }
+    const record = await LandRecord.findByIdAndUpdate(req.params.id, update, { new: true })
+      .populate('property', 'title slug status location')
+      .populate('verifiedBy', 'name')
+      .lean();
+    if (!record) { res.status(404).json({ status: 'error', message: 'Land record not found' }); return; }
+    res.status(200).json({ status: 'success', data: { record } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteLandRecord = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const record = await LandRecord.findByIdAndDelete(req.params.id);
+    if (!record) { res.status(404).json({ status: 'error', message: 'Land record not found' }); return; }
+    res.status(200).json({ status: 'success', message: 'Land record deleted' });
   } catch (error) {
     next(error);
   }

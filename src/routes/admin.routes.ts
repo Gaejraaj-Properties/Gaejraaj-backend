@@ -17,6 +17,10 @@ import {
   toggleUserStatus,
   getAllInquiries,
   updateInquiryStatus,
+  getLandRecords,
+  createLandRecord,
+  updateLandRecord,
+  deleteLandRecord,
 } from '../controllers/admin.controller';
 
 const router = Router();
@@ -47,5 +51,11 @@ router.patch('/users/:id/status', toggleUserStatus);
 // Inquiries
 router.get('/inquiries', getAllInquiries);
 router.patch('/inquiries/:id/status', updateInquiryStatus);
+
+// Land Records
+router.get('/land-records', getLandRecords);
+router.post('/land-records', createLandRecord);
+router.put('/land-records/:id', updateLandRecord);
+router.delete('/land-records/:id', deleteLandRecord);
 
 export default router;
